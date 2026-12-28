@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "peras-cli": "0.5.0"
+  },
+  "name": "codex-quota-guard",
+  "private": true,
+  "scripts": {
+    "test": "node test.mjs"
+  }
+}

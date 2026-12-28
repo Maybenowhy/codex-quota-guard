@@ -1,0 +1,16 @@
+state/
+workspace.txt
+hooks.local.json
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+.env*
+.codex/
+backup-*/
+*.log
+build/
+dist/
+*.spec
+.ruff_cache/
+*.exe
