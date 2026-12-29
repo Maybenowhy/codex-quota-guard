@@ -38,6 +38,9 @@ class DemoStore:
     def sessions(self):
         return self.rows
 
+    def active_ids(self):
+        return {sid for sid, state in self.data.items() if state.enabled}
+
     def snapshot(self, sid):
         return self.data[sid]
 

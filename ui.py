@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from model import disable_all
 from visuals import DARK, LIGHT, EmptyIcon, Gauge
 
 STYLE = """
@@ -141,7 +142,6 @@ class Window(QWidget):
         self.states = {}
         self.current = None
         self.loaded = None
-        self.confirm = False
         self.setWindowTitle(
             "Codex Quota Guard · 额度守卫" + ("   |   演示模式" if demo else "")
         )
@@ -149,7 +149,6 @@ class Window(QWidget):
         self.settings = None if demo else QSettings("CodexQuotaGuard", "Desktop")
         self.dark = bool(self.settings and self.settings.value("theme") == "dark")
         self.week = None
-        self.week_confirm = False
         self.setStyleSheet(STYLE + (DARK if self.dark else LIGHT))
         self.setMinimumSize(810, 450)
         screen = QApplication.primaryScreen().availableGeometry()
@@ -200,7 +199,7 @@ class Window(QWidget):
         self.week_toggle = button("开启周限制", self.toggle_week, "primary")
         row.addWidget(self.week_save)
         row.addWidget(self.week_toggle)
-        self.week_number.textChanged.connect(self.week_edited)
+        self.week_number.textChanged.connect(self.show_week)
         edit = card(main, "card")
         self.edit_box = edit
         edit.parentWidget().setMinimumHeight(142)
@@ -306,8 +305,14 @@ class Window(QWidget):
         box.addWidget(t, 1)
         self.search.textChanged.connect(self.populate)
         t.itemSelectionChanged.connect(self.select)
+        bottom = line(main)
         self.footer = label()
-        main.addWidget(self.footer)
+        self.footer.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        bottom.addWidget(self.footer, 1)
+        self.close_all = button("关闭全部限制", self.close_all_limits)
+        self.close_all.setFixedHeight(32)
+        self.close_all.setToolTip("同时关闭周限制和所有会话的五小时限制，不受搜索或筛选影响。保留已保存的数值。")
+        bottom.addWidget(self.close_all)
         self.reset = QTimer(self, singleShot=True)
         self.reset.timeout.connect(self.hint)
         self.hint()
@@ -316,9 +321,17 @@ class Window(QWidget):
         self.timer.timeout.connect(self.tick)
         self.timer.start(4000)
 
-    def week_edited(self):
-        self.week_confirm = False
-        self.show_week()
+    def close_all_limits(self):
+        try:
+            closed, remaining = disable_all(self.store)
+        except OSError as exc:
+            self.notify(f"无法核对开关状态：{exc}", True)
+        else:
+            if remaining:
+                self.notify(f"已关闭 {closed} 项，仍有 {remaining} 项开启，请重试。", True)
+            else:
+                self.notify(f"已关闭全部限制（{closed} 项），已保留原有数值。")
+        self.tick(True)
 
     def show_week(self):
         if self.week is None:
@@ -332,7 +345,7 @@ class Window(QWidget):
         self.week_save.setVisible(w.enabled)
         self.week_save.setEnabled(valid and int(self.week_number.text()) != w.floor)
         self.week_toggle.setEnabled(w.enabled or valid)
-        self.week_toggle.setText("关闭周限制" if w.enabled else "确认开启" if self.week_confirm else "开启周限制")
+        self.week_toggle.setText("关闭周限制" if w.enabled else "开启周限制")
         self.week_toggle.setObjectName("danger" if w.enabled else "primary")
         self.week_toggle.style().unpolish(self.week_toggle)
         self.week_toggle.style().polish(self.week_toggle)
@@ -341,19 +354,12 @@ class Window(QWidget):
             info = f"已设 {w.floor}%  ·  {w.reading()}"
         if not valid:
             info = "请输入 0 到 100 的整数"
-        elif self.week_confirm:
-            info = "到线或读数异常时，普通问答也暂停"
         self.week_info.setText(info)
         self.week_info.setToolTip(info + "。上次检查快照，非实时。")
 
     def toggle_week(self):
-        if self.week.enabled:
-            self.apply_week(disable=True)
-        elif self.week_confirm:
-            self.apply_week()
-        else:
-            self.week_confirm = True
-            self.show_week()
+        if self.week is not None:
+            self.apply_week(disable=self.week.enabled)
 
     def apply_week(self, checked=False, disable=False):
         if not disable and not self.week_number.hasAcceptableInput():
@@ -365,7 +371,6 @@ class Window(QWidget):
                         f"已保存周保留线 {floor}%，适用于本工作区所有会话")
         except (OSError, ValueError) as exc:
             self.notify(str(exc), True)
-        self.week_confirm = False
         self.tick(True)
 
     def switch_theme(self):
@@ -419,12 +424,12 @@ class Window(QWidget):
 
     def tick(self, force=False):
         try:
+            self.close_all.setEnabled(bool(self.store.active_ids()))
             week = self.store.snapshot("weekly")
             if self.week != week or force:
                 reset = not self.week or (self.week.key, self.week.floor) != (week.key, week.floor)
                 self.week = week
                 if reset:
-                    self.week_confirm = False
                     self.week_number.setText(str(week.floor))
                 self.show_week()
             states = {sid: self.store.snapshot(sid) for sid, _, _ in self.rows}
@@ -503,7 +508,6 @@ class Window(QWidget):
             self.current = sid
             self.loaded = state
             if changed:
-                self.confirm = False
                 self.number.setText(str(state.floor if state else 15))
         self.full_title = (
             item.text()
@@ -519,7 +523,7 @@ class Window(QWidget):
         self.toggle.style().unpolish(self.toggle)
         self.toggle.style().polish(self.toggle)
         self.save.setVisible(enabled)
-        self.dirty(reset=False)
+        self.dirty()
         QTimer.singleShot(0, self.fit_title)
 
     def resizeEvent(self, event):
@@ -549,9 +553,7 @@ class Window(QWidget):
             else None
         )
 
-    def dirty(self, *args, reset=True):
-        if reset:
-            self.confirm = False
+    def dirty(self, *args):
         v = self.value()
         self.display_meter(v)
         valid = v is not None and self.loaded is not None
@@ -562,16 +564,12 @@ class Window(QWidget):
             b.setChecked(valid and v == n)
         self.save.setEnabled(bool(enabled and valid and v != self.loaded.floor))
         self.toggle.setEnabled(enabled or valid)
-        self.toggle.setText(
-            "关闭限制" if enabled else "确认开启" if self.confirm else "开启限制"
-        )
+        self.toggle.setText("关闭限制" if enabled else "开启限制")
         self.sub.setText(
             "选中一行，即可设置保留线"
             if not self.loaded
             else "请输入 0 到 100 的整数"
             if not valid
-            else f"剩余 ≤ {v}% 或无法读取时暂停"
-            if self.confirm
             else f"{self.loaded.label}   ·   当前保留 {self.loaded.floor}%"
             if enabled
             else "已关闭   ·   仅对所选会话生效"
@@ -581,13 +579,8 @@ class Window(QWidget):
         self.number.setText(str(max(0, min(100, (self.value() or 0) + delta))))
 
     def switch(self):
-        if self.loaded.enabled:
-            self.commit(disable=True)
-        elif self.confirm:
-            self.commit()
-        else:
-            self.confirm = True
-            self.dirty(reset=False)
+        if self.loaded is not None:
+            self.commit(disable=self.loaded.enabled)
 
     def commit(self, checked=False, disable=False):
         v = None if disable else self.value()
@@ -603,7 +596,6 @@ class Window(QWidget):
             )
         except (OSError, ValueError) as exc:
             self.notify(str(exc), True)
-        self.confirm = False
         self.tick(True)
 
     def help(self):
@@ -611,7 +603,8 @@ class Window(QWidget):
             self,
             "使用说明",
             "周额度限制作用于启用了本钩子的所有会话，包括普通问答和新会话。到线或周读数不可用时请求全部暂停。额度恢复后，下次检查自动放行。可在顶部关闭周限制。\n\n"
-            "五小时限制单独设置。选择会话，输入 0 到 100 的整数或选择快捷档位，再点击开启并确认。已开启时点击保存修改。关闭限制也会记住上次保存的保留线。\n\n"
+            "五小时限制单独设置。选择会话，输入 0 到 100 的整数或选择快捷档位，点击开启。已开启时点击保存修改。\n\n"
+            "右下角「关闭全部限制」立即关闭周限制和所有会话的五小时限制，包括筛选外和已归档的会话。保留已保存的数值。\n\n"
             "实际使用前，需在 Codex 中信任项目的三个钩子并重开会话。提交和工具调用前后检查额度，读数不可用时请求暂停。检查有延迟，无法强制终止运行中的任务。\n\n"
             "演示模式仅操作模拟数据，关闭即清空。",
         )

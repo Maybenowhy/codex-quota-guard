@@ -2,6 +2,21 @@ from dataclasses import dataclass
 from datetime import datetime
 
 
+def disable_all(store):
+    """Leave saved floors intact, even for rules outside the visible list."""
+    targets = store.active_ids()
+    for sid in targets:
+        try:
+            state = store.snapshot(sid)
+            if state.enabled:
+                store.change(sid, state, None)
+        except (OSError, ValueError):
+            # A locked file or a concurrent edit must not block other rules.
+            continue
+    remaining = store.active_ids()
+    return len(targets - remaining), len(remaining)
+
+
 @dataclass(frozen=True)
 class Snapshot:
     key: str | None = None

@@ -16,6 +16,13 @@ STATE = BASE / "state"
 HOME = Path(os.getenv("CODEX_HOME") or Path.home() / ".codex")
 
 
+def is_session_id(sid):
+    try:
+        return str(uuid.UUID(sid)) == sid
+    except (ValueError, AttributeError, TypeError):
+        return False
+
+
 def sessions():
     if not WORKSPACE.exists():
         raise ValueError("请先运行 configure.py 选择 Codex 工作区。")
@@ -38,7 +45,7 @@ def sessions():
             cwd,
         ) in conn.execute("""select id,coalesce(nullif(name,''),title),updated_at,cwd
           from threads where archived=0 and thread_source='user' order by updated_at desc"""):
-            if sid != "weekly" and str(uuid.UUID(sid)) != sid:
+            if not is_session_id(sid):
                 continue
             if Path(cwd.removeprefix("\\\\?\\")).is_relative_to(ROOT):
                 yield (
@@ -89,6 +96,17 @@ class LocalStore:
     def sessions(self):
         return list(sessions())
 
+    def active_ids(self):
+        # Archived or hidden sessions still have live flags used by guard.mjs.
+        try:
+            names = os.listdir(STATE)
+        except FileNotFoundError:
+            return set()
+        return {
+            name[:-3] for name in names
+            if name.endswith(".on") and (name == "weekly.on" or is_session_id(name[:-3]))
+        }
+
     def snapshot(self, sid):
         key, floor = setting(sid)
         if key is not None:
@@ -109,7 +127,7 @@ class LocalStore:
         return Snapshot(key, floor)
 
     def change(self, sid, expected, floor):
-        if sid != "weekly" and str(uuid.UUID(sid)) != sid:
+        if sid != "weekly" and not is_session_id(sid):
             raise ValueError("会话标识无效")
         if setting(sid) != (expected.key, expected.floor):
             raise ValueError("其他窗口已修改限制，请重新确认。")

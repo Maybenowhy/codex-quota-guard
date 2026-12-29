@@ -4,7 +4,7 @@
   <p><strong>额度守卫 · 给下一次提问留点额度。</strong></p>
   <p>为长任务单独设置五小时保留线，或用一条周保留线保护所有接入的会话。</p>
   <p><kbd>Windows</kbd>　<kbd>Python 3.10–3.13</kbd>　<kbd>PySide6</kbd>　<kbd>MIT</kbd></p>
-  <p><a href="#demo">体验演示</a> · <a href="#setup">接入 Codex</a> · <a href="#limits">工作原理</a> · <a href="#faq">常见问题</a></p>
+  <p><a href="#demo">体验演示</a> · <a href="#setup">接入 Codex</a> · <a href="#disable">一键关闭</a> · <a href="#limits">工作原理</a> · <a href="#faq">常见问题</a></p>
 </div>
 
 <picture>
@@ -13,7 +13,7 @@
 </picture>
 
 <div align="center">
-  <sub>截图使用模拟数据　·　<a href="docs/preview.png">浅色</a>　/　<a href="docs/dark.png">深色</a>　/　<a href="docs/paused.png">触发暂停</a></sub>
+  <sub>截图使用模拟数据　·　<a href="docs/preview.png">浅色</a>　/　<a href="docs/dark.png">深色</a>　/　<a href="docs/empty.png">未选择会话</a>　/　<a href="docs/paused.png">触发暂停</a>　/　<a href="docs/all-off.png">全部关闭</a></sub>
 </div>
 
 ## 两条保留线，各管一件事
@@ -27,10 +27,24 @@
 | **适合场景** | 给接下来的问答留出空间 | 给本周后续工作预留额度 |
 | **调整位置** | 选中会话，修改后点「保存修改」 | 面板顶部，无需选中会话 |
 
-两条线都接受 **0–100 的整数**，表示希望保留的比例。关闭限制后仍记住上次保存的数值。进度条显示上次检查时的剩余额度，紫色刻度标记保留线。
+两条线都接受 **0–100 的整数**，表示希望保留的比例。进度条显示上次检查时的剩余额度，紫色刻度标记保留线。
 
-> [!IMPORTANT]
-> **关闭面板后，已启用的保护仍然生效。** 如果周限制让所有会话都暂停了，直接打开面板，点「关闭周限制」即可。五小时限制保持原设置。
+<a id="disable"></a>
+## 一键关闭全部限制
+
+点面板右下角的 **「关闭全部限制」**，即可同时关闭周限制和所有会话的五小时限制。无需先选中会话。即使搜索结果为空，筛选外和已归档的会话也在关闭范围内。
+
+所有开关都**单击生效，无需二次确认**。关闭后会保留上次保存的百分比。若有部分限制未能关闭，面板底部会显示剩余数量，可再次点击重试。
+
+<details>
+<summary>查看全部关闭后的面板</summary>
+
+![演示中的周限制和三个会话限制已关闭，原保留线数值仍在](docs/all-off.png)
+
+</details>
+
+> [!TIP]
+> **关闭窗口后，保护仍会生效。** 如果只想恢复普通问答，又要保留长任务的五小时限制，点击顶部的「关闭周限制」即可。
 
 <a id="demo"></a>
 ## 先用模拟数据试一试
